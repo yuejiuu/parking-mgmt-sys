@@ -3,11 +3,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeSet;
 
-/**
- * FACADE pattern (structural).
- * The GUI talks only to this class. It hides the slot manager, the fee calculator,
- * the validation rules and the ticket numbering behind a few simple methods.
- */
+// Facade pattern: the GUI only calls this class instead of dealing with
+// slots, fees, plate checks, and ticket numbers directly.
 public class ParkingFacade {
     private final SlotManager slots = new SlotManager(16);
     private final FeeCalculator fees = new FeeCalculator();
@@ -15,7 +12,7 @@ public class ParkingFacade {
     private int ticketCount = 0;
     private long timeOffsetMillis = 0L;
 
-    /** Parks the vehicle in the first free slot, or throws a ParkingException. */
+    // Checks the plate, puts the vehicle in the first free slot, and creates its ticket record.
     public ParkingRecord park(Vehicle vehicle) throws ParkingException {
         String plate = vehicle.getPlate();
 
@@ -34,6 +31,7 @@ public class ParkingFacade {
             throw new ParkingException("No slots available", "Sorry, the parking lot is full.", true);
         }
 
+        // Create the next ticket number (T-0001, T-0002, ...) and save the record
         ticketCount++;
         String ticketNo = String.format("T-%04d", ticketCount);
         ParkingRecord record = new ParkingRecord(ticketNo, vehicle, slots.nameOf(index), getCurrentTime());
@@ -41,7 +39,7 @@ public class ParkingFacade {
         return record;
     }
 
-    /** Explains what is wrong, in terms of the number of letters and digits. */
+    // Builds an error message showing how many letters and digits were typed vs. required.
     private String invalidPlateMessage(Vehicle vehicle) {
         String message = "\"" + vehicle.getPlate() + "\" is not a valid " + vehicle.getType() + " plate number.\n\n"
                 + "Required: " + vehicle.getPlateHint() + "\n"
@@ -53,7 +51,7 @@ public class ParkingFacade {
         return message;
     }
 
-    /** Frees the slot, computes the fee and returns the finished record. */
+    // Computes the total parking fee, frees the slot, and returns the completed record.
     public ParkingRecord checkOut(String plate) throws ParkingException {
         ParkingRecord record = parked.get(plate);
         if (record == null) {
@@ -70,11 +68,12 @@ public class ParkingFacade {
         return record;
     }
 
+    // Looks up the parking record for a parked plate.
     public ParkingRecord getRecord(String plate) {
         return parked.get(plate);
     }
 
-    /** Plates of all parked vehicles, sorted A-Z. */
+    // Returns all currently parked plates sorted alphabetically (A-Z).
     public String[] getParkedPlates() {
         return new TreeSet<>(parked.keySet()).toArray(new String[0]);
     }
@@ -91,22 +90,22 @@ public class ParkingFacade {
         return slots.getPlate(index);
     }
 
-    /** Returns the current time, including any simulated offset for fee testing. */
+    // Returns the current time plus any extra minutes added by the admin time controls.
     public Date getCurrentTime() {
         return new Date(System.currentTimeMillis() + timeOffsetMillis);
     }
 
-    /** Shifts the simulated clock forward (or backward) by the given number of minutes. */
+    // Moves the test clock forward (or backward) by the given number of minutes.
     public void advanceTimeMinutes(long minutes) {
         timeOffsetMillis += minutes * 60_000L;
     }
 
-    /** Resets the simulated clock back to real system time. */
+    // Sets the clock back to real system time.
     public void resetTime() {
         timeOffsetMillis = 0L;
     }
 
-    /** Returns the current simulated offset in whole minutes. */
+    // Returns how many minutes the test clock is currently shifted by.
     public long getTimeOffsetMinutes() {
         return timeOffsetMillis / 60_000L;
     }

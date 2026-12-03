@@ -1,7 +1,7 @@
-/** Keeps track of which plate is parked in which slot (subsystem used by the Facade). */
+// Keeps track of which plate is parked in each slot (used by ParkingFacade).
 public class SlotManager {
     private static final int COLUMNS = 4;
-    private final String[] plates;          // null = free slot
+    private final String[] plates; // null means the slot is empty
 
     public SlotManager(int size) {
         plates = new String[size];
@@ -11,7 +11,7 @@ public class SlotManager {
         return plates.length;
     }
 
-    /** Slot names run across the rows: A1 B1 C1 D1 / A2 B2 C2 D2 ... */
+    // Names slots row by row: A1 B1 C1 D1, A2 B2 C2 D2, ...
     public String nameOf(int index) {
         return "" + (char) ('A' + index % COLUMNS) + (index / COLUMNS + 1);
     }
@@ -20,7 +20,7 @@ public class SlotManager {
         return plates[index];
     }
 
-    /** Puts the plate in the first free slot. Returns the slot index, or -1 if the lot is full. */
+    // Finds the first empty slot and saves the plate there (returns -1 if full).
     public int assignFirstFree(String plate) {
         for (int i = 0; i < plates.length; i++) {
             if (plates[i] == null) {
@@ -31,14 +31,13 @@ public class SlotManager {
         return -1;
     }
 
-    /** Frees the slot that holds this plate. Returns the slot index, or -1 if not found. */
-    public int release(String plate) {
+    // Clears the slot that currently holds this plate.
+    public void release(String plate) {
         for (int i = 0; i < plates.length; i++) {
             if (plate.equals(plates[i])) {
                 plates[i] = null;
-                return i;
+                return;
             }
         }
-        return -1;
     }
 }

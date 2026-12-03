@@ -1,18 +1,13 @@
 import java.text.SimpleDateFormat;
 
-/**
- * DECORATOR pattern (structural).
- * A ticket starts as a BasicTicket and is wrapped by decorators that each add more lines.
- * The ticket and the receipt are built from the same pieces:
- *
- *   ticket  = Border( TimeIn( Basic ) )
- *   receipt = Border( Fee( TimeOut( TimeIn( Basic ) ) ) )
- */
+// Decorator pattern: starts with basic ticket info and wraps extra lines around it.
+// Ticket  = Border( TimeIn( Basic ) )
+// Receipt = Border( Fee( TimeOut( TimeIn( Basic ) ) ) )
 public interface TicketText {
     String render();
 }
 
-/** The plain ticket: ticket number, plate, type and slot. */
+// Prints the basic info: ticket number, plate, vehicle type, and slot.
 class BasicTicket implements TicketText {
     private final ParkingRecord record;
 
@@ -20,6 +15,7 @@ class BasicTicket implements TicketText {
         this.record = record;
     }
 
+    @Override
     public String render() {
         return "Ticket No : " + record.getTicketNo() + "\n"
                 + "Plate     : " + record.getVehicle().getPlate() + "\n"
@@ -28,7 +24,7 @@ class BasicTicket implements TicketText {
     }
 }
 
-/** Base class of all decorators: it holds the ticket that it wraps. */
+// Base class for ticket wrappers; stores the inner ticket and parking record.
 abstract class TicketDecorator implements TicketText {
     protected final TicketText inner;
     protected final ParkingRecord record;
@@ -40,21 +36,25 @@ abstract class TicketDecorator implements TicketText {
     }
 }
 
+// Adds the entry time line.
 class TimeInDecorator extends TicketDecorator {
     TimeInDecorator(TicketText inner, ParkingRecord record) {
         super(inner, record);
     }
 
+    @Override
     public String render() {
         return inner.render() + "Time In   : " + time.format(record.getTimeIn()) + "\n";
     }
 }
 
+// Adds the exit time and how many minutes the vehicle stayed.
 class TimeOutDecorator extends TicketDecorator {
     TimeOutDecorator(TicketText inner, ParkingRecord record) {
         super(inner, record);
     }
 
+    @Override
     public String render() {
         return inner.render()
                 + "Time Out  : " + time.format(record.getTimeOut()) + "\n"
@@ -62,11 +62,13 @@ class TimeOutDecorator extends TicketDecorator {
     }
 }
 
+// Adds the billed hours and total fee lines.
 class FeeDecorator extends TicketDecorator {
     FeeDecorator(TicketText inner, ParkingRecord record) {
         super(inner, record);
     }
 
+    @Override
     public String render() {
         return inner.render()
                 + "------------------------------\n"
@@ -75,26 +77,23 @@ class FeeDecorator extends TicketDecorator {
     }
 }
 
-/** Adds the header (lot name and title) and the footer message. */
+// Wraps the ticket with the lot header, divider lines, and footer message.
 class BorderDecorator extends TicketDecorator {
     private final String title;
     private final String footer;
-    private int width = 40; // default, updated dynamically
+    private final int width;
 
-    BorderDecorator(TicketText inner, String title, String footer) {
+    BorderDecorator(TicketText inner, String title, String footer, int width) {
         super(inner, null);
         this.title = title;
         this.footer = footer;
-    }
-
-    /** Sets the line width (call before render). */
-    void setWidth(int width) {
         this.width = Math.max(20, width);
     }
 
+    @Override
     public String render() {
-        String line = repeat("=", width) + "\n";
-        String sep = repeat("-", width) + "\n";
+        String line = "=".repeat(width) + "\n";
+        String sep = "-".repeat(width) + "\n";
         return line + center("CRA2 PARKING LOT") + center(title) + line
                 + inner.render()
                 + sep
@@ -102,11 +101,13 @@ class BorderDecorator extends TicketDecorator {
                 + line;
     }
 
+    // Centers a heading line inside the ticket width.
     private String center(String text) {
         int pad = Math.max(0, (width - text.length()) / 2);
-        return repeat(" ", pad) + text + "\n";
+        return " ".repeat(pad) + text + "\n";
     }
 
+    // Splits a long footer into multiple lines so it stays inside the border.
     private String wrapFooter(String text) {
         if (text.length() <= width) return text;
         String[] words = text.split(" ");
@@ -125,20 +126,15 @@ class BorderDecorator extends TicketDecorator {
         }
         return sb.toString();
     }
-
-    private String repeat(String s, int n) {
-        return new String(new char[n]).replace("\0", s);
-    }
 }
 
-/** Builds the two kinds of printout by wrapping decorators. */
+// Helper that puts the right decorators together for an entry ticket or an exit receipt.
 class Tickets {
     static TicketText ticketFor(ParkingRecord record, int width) {
         TicketText ticket = new BasicTicket(record);
         ticket = new TimeInDecorator(ticket, record);
-        BorderDecorator bd = new BorderDecorator(ticket, "PARKING TICKET", " Keep this ticket. Present it\n when leaving the parking lot.");
-        bd.setWidth(width);
-        return bd;
+        return new BorderDecorator(ticket, "PARKING TICKET",
+                " Keep this ticket. Present it\n when leaving the parking lot.", width);
     }
 
     static TicketText receiptFor(ParkingRecord record, int width) {
@@ -146,8 +142,6 @@ class Tickets {
         receipt = new TimeInDecorator(receipt, record);
         receipt = new TimeOutDecorator(receipt, record);
         receipt = new FeeDecorator(receipt, record);
-        BorderDecorator bd = new BorderDecorator(receipt, "PARKING RECEIPT", "   Thank you! Drive safely.");
-        bd.setWidth(width);
-        return bd;
+        return new BorderDecorator(receipt, "PARKING RECEIPT", "   Thank you! Drive safely.", width);
     }
 }

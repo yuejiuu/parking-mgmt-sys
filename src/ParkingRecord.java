@@ -1,13 +1,13 @@
 import java.util.Date;
 
-/** Everything we know about one parked vehicle (used for the ticket and the receipt). */
+// Holds all details for one parked vehicle so we can print its ticket and receipt.
 public class ParkingRecord {
     private final String ticketNo;
     private final Vehicle vehicle;
     private final String slot;
     private final Date timeIn;
 
-    // filled in when the vehicle leaves
+    // Filled in when the vehicle checks out
     private Date timeOut;
     private long minutes;
     private long hours;
@@ -20,6 +20,7 @@ public class ParkingRecord {
         this.timeIn = timeIn;
     }
 
+    // Saves checkout time, duration, billed hours, and total fee.
     public void checkOut(Date timeOut, long minutes, long hours, long fee) {
         this.timeOut = timeOut;
         this.minutes = minutes;

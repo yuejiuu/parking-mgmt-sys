@@ -1,25 +1,27 @@
 import javax.swing.*;
-import javax.swing.border.*;
+import javax.swing.border.Border;
 import javax.swing.text.JTextComponent;
 import java.awt.*;
 import java.awt.event.*;
 import java.text.SimpleDateFormat;
-import java.util.Date;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.function.Consumer;
 
-/**
- * STRUCTURAL & CREATIONAL PATTERNS IN GUI:
- * 1. Abstract Factory (UIComponentFactory) - creates themed component families
- * 2. Builder (SlotButtonBuilder, PanelBuilder) - constructs complex components step by step
- * 3. Composite (SlotComponent, SlotGrid) - treats individual slots and groups uniformly
- * 4. Observer (LotObserver, UIUpdater) - decouples lot changes from UI refresh
- * 5. Strategy (LayoutStrategy) - swappable layout algorithms
- */
+// Main window for the parking lot app.
+// GUI design patterns used here:
+// - Abstract Factory (UIComponentFactory): creates buttons, labels, panels, and borders
+// - Builder (SlotButtonBuilder): sets up each slot button one option at a time
+// - Composite (SlotComponent, SlotGrid): manages individual slots and the 16-slot grid
+// - Observer (LotObserver): refreshes the UI whenever a vehicle parks or checks out
+// - Strategy (LayoutStrategy): sets panel layouts (Border, Grid, Flow)
 public class ParkingManagementSystem {
 
-    // ===== Components =====
+    // UI components (keeps the field names used by ParkingManagementSystem.form)
+    private JPanel rootPnl;
+    private CardLayout rootCardLayout;
+    private LoginPanel loginPanel;
     private JPanel mainPnl;
     private JPanel headerPnl;
     private JLabel titleLbl;
@@ -29,6 +31,8 @@ public class ParkingManagementSystem {
     private JButton entryBtn;
     private JButton slotBtn;
     private JButton exitBtn;
+    private JLabel userRoleLbl;
+    private JButton logoutBtn;
     private JPanel entryPnl;
     private JPanel entryLeft;
     private JLabel entryTitleLbl;
@@ -41,10 +45,12 @@ public class ParkingManagementSystem {
     private JScrollPane ticketScroll;
     private JTextArea ticketArea;
     private JPanel slotPnl;
+    private JPanel centerPnl;
+    private CardLayout cardLayout;
     private JPanel timeControlPnl;
     private JLabel timeOffsetLbl;
 
-    // ===== Colors =====
+    // Color palette for the window
     private static final Color NAVY = new Color(22, 43, 72);
     private static final Color HEADER_CARD = new Color(30, 56, 92);
     private static final Color HEADER_CARD_BORDER = new Color(56, 92, 138);
@@ -55,59 +61,57 @@ public class ParkingManagementSystem {
     private static final Color PAGE = new Color(243, 245, 248);
     private static final Color GRAY = new Color(224, 228, 234);
     private static final Color PAPER = new Color(255, 253, 240);
+    private static final Color ADMIN_BADGE_BG = new Color(230, 242, 255);
+    private static final Color ADMIN_BADGE_BORDER = new Color(148, 194, 240);
+    private static final Color USER_BADGE_BG = new Color(238, 241, 246);
+    private static final Color USER_BADGE_BORDER = new Color(208, 214, 224);
 
-    // ===== Patterns =====
+    // Core helpers and UI pattern objects
     private final ParkingFacade lot = new ParkingFacade();
+    private final AuthService authService = new AuthService();
     private final VehicleCreator carCreator = new CarCreator();
     private final VehicleCreator motorcycleCreator = new MotorcycleCreator();
-
-    // UI Pattern components
-    private UIComponentFactory uiFactory;
+    private final UIComponentFactory uiFactory = new DefaultUIComponentFactory();
+    private final List<LotObserver> lotObservers = new ArrayList<>();
     private SlotGrid slotGrid;
-    private List<LotObserver> lotObservers = new ArrayList<>();
-    private LayoutStrategy currentLayout;
 
-    private JButton[] slotButtons;
+    private final SimpleDateFormat dateFormat = new SimpleDateFormat("EEE, MMM d, yyyy");
+    private final SimpleDateFormat clockFormat = new SimpleDateFormat("hh:mm:ss a");
+    private final SimpleDateFormat slotTimeFormat = new SimpleDateFormat("hh:mm a");
 
-    // ===================================================================
-    // Setup
-    // ===================================================================
+    // Sets up the whole window and starts on the login page
     private ParkingManagementSystem() {
-        // Initialize pattern components
-        uiFactory = new DefaultUIComponentFactory();
-        currentLayout = new BorderLayoutStrategy();
-
         initComponents();
-        setupSlotGrid();  // Uses Composite + Builder
+        setupSlotGrid();        // builds the 16 slot buttons (Composite + Builder)
         applyColors();
         addListeners();
         setupTimeControlShortcut();
         startClock();
-        registerLotObservers();  // Observer pattern
+        registerLotObservers(); // registers UI refresh callbacks (Observer)
 
         ticketArea.setText("\n  No ticket yet.\n\n  Enter a plate number and\n  press Park Vehicle.");
         showPage(true);
+        showLoginScreen();
     }
 
+    // Builds all panels, buttons, and inputs for the main screen and login wrapper
     private void initComponents() {
-        // PATTERN: Abstract Factory - create all components via factory
+        // Abstract Factory pattern: create Swing widgets through uiFactory
         mainPnl = uiFactory.createPanel();
         mainPnl.setLayout(new BorderLayout(0, 10));
         mainPnl.setBorder(uiFactory.createEmptyBorder(10, 10, 10, 10));
+        mainPnl.setFocusable(true);
 
-        // Header - title on the left, date & time badge on the right
+        // Top header bar with title on the left and live date/clock badge on the right
         headerPnl = uiFactory.createPanel();
         headerPnl.setLayout(new BorderLayout(16, 0));
 
-        Font titleFont = new Font(Font.SANS_SERIF, Font.BOLD, 20);
-        Font clockFont = new Font(Font.SANS_SERIF, Font.BOLD, 15);
-        Font dateFont = new Font(Font.SANS_SERIF, Font.PLAIN, 11);
-
         titleLbl = uiFactory.createLabel("CRA2 PARKING LOT");
-        titleLbl.setFont(titleFont);
+        titleLbl.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 20));
         titleLbl.setForeground(Color.WHITE);
         headerPnl.add(titleLbl, BorderLayout.WEST);
 
+        // Rounded box behind the live date and clock
         JPanel dateClockPnl = new JPanel(new BorderLayout(0, 1)) {
             @Override
             protected void paintComponent(Graphics g) {
@@ -126,57 +130,73 @@ public class ParkingManagementSystem {
 
         clockLbl = uiFactory.createLabel("");
         clockLbl.setForeground(Color.WHITE);
-        clockLbl.setFont(clockFont);
+        clockLbl.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 15));
         clockLbl.setHorizontalAlignment(SwingConstants.CENTER);
 
         dateLbl = uiFactory.createLabel("");
         dateLbl.setForeground(HEADER_SUBTEXT);
-        dateLbl.setFont(dateFont);
+        dateLbl.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11));
         dateLbl.setHorizontalAlignment(SwingConstants.CENTER);
 
         dateClockPnl.add(clockLbl, BorderLayout.NORTH);
         dateClockPnl.add(dateLbl, BorderLayout.SOUTH);
         headerPnl.add(dateClockPnl, BorderLayout.EAST);
 
-        // Navigation - PATTERN: Strategy (FlowLayoutStrategy)
+        // Navigation bar: page/exit buttons on the left, user badge and logout on the right
         navPnl = uiFactory.createPanel();
-        new FlowLayoutStrategy(FlowLayout.LEFT, 8, 6).layoutContainer(navPnl);
-        navPnl.setBackground(Color.WHITE);
+        navPnl.setLayout(new BorderLayout(8, 0));
+
+        // Strategy pattern: arrange left and right nav groups with FlowLayoutStrategy
+        JPanel navLeftPnl = uiFactory.createPanel();
+        new FlowLayoutStrategy(FlowLayout.LEFT, 8, 6).layoutContainer(navLeftPnl);
+        navLeftPnl.setOpaque(false);
 
         entryBtn = uiFactory.createButton("Entry");
         slotBtn = uiFactory.createButton("Slot Map");
         exitBtn = uiFactory.createButton("Exit");
 
-        navPnl.add(entryBtn);
-        navPnl.add(slotBtn);
-        navPnl.add(exitBtn);
+        navLeftPnl.add(entryBtn);
+        navLeftPnl.add(slotBtn);
+        navLeftPnl.add(exitBtn);
 
-        // Entry Panel (CardLayout)
+        JPanel navRightPnl = uiFactory.createPanel();
+        new FlowLayoutStrategy(FlowLayout.RIGHT, 8, 6).layoutContainer(navRightPnl);
+        navRightPnl.setOpaque(false);
+
+        userRoleLbl = uiFactory.createLabel("");
+        userRoleLbl.setOpaque(true);
+        userRoleLbl.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
+
+        logoutBtn = uiFactory.createButton("Logout");
+
+        navRightPnl.add(userRoleLbl);
+        navRightPnl.add(logoutBtn);
+
+        navPnl.add(navLeftPnl, BorderLayout.WEST);
+        navPnl.add(navRightPnl, BorderLayout.EAST);
+
+        // Entry page: vehicle form on the left, ticket preview on the right
         entryPnl = uiFactory.createPanel();
         entryPnl.setLayout(new BorderLayout(8, 0));
 
-        // Entry Left - PATTERN: Builder could be used here too
         entryLeft = uiFactory.createPanel();
         entryLeft.setLayout(new BoxLayout(entryLeft, BoxLayout.Y_AXIS));
         entryLeft.setBorder(BorderFactory.createCompoundBorder(
-            uiFactory.createLineBorder(new Color(215, 219, 225)),
-            uiFactory.createEmptyBorder(8, 10, 8, 10)));
-        entryLeft.setBackground(Color.WHITE);
+                uiFactory.createLineBorder(new Color(215, 219, 225)),
+                uiFactory.createEmptyBorder(8, 10, 8, 10)));
 
         entryTitleLbl = uiFactory.createLabel("Vehicle Entry");
-        entryTitleLbl.setFont(entryTitleLbl.getFont().deriveFont(Font.BOLD, 15f));
-        entryTitleLbl.setForeground(NAVY);
         entryTitleLbl.setAlignmentX(Component.LEFT_ALIGNMENT);
         entryLeft.add(entryTitleLbl);
         entryLeft.add(Box.createVerticalStrut(10));
 
         platenumTF = uiFactory.createTextField();
-        platenumTF.setFont(platenumTF.getFont().deriveFont(Font.BOLD, 14f));
         platenumTF.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
         platenumTF.setAlignmentX(Component.LEFT_ALIGNMENT);
         entryLeft.add(platenumTF);
         entryLeft.add(Box.createVerticalStrut(8));
 
+        // ButtonGroup makes sure only one vehicle type can be ticked at a time
         vehicleTypeGroup = new ButtonGroup();
 
         twoWheelerCb = uiFactory.createCheckBox("2 Wheeler");
@@ -193,16 +213,15 @@ public class ParkingManagementSystem {
         entryLeft.add(fourWheelerCb);
         entryLeft.add(Box.createVerticalStrut(8));
 
-        parkBtn = new JButton("Park Vehicle");
+        parkBtn = uiFactory.createButton("Park Vehicle");
         parkBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
         parkBtn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
         entryLeft.add(parkBtn);
         entryLeft.add(Box.createVerticalStrut(8));
 
-        slotNum = new JTextField();
+        // Read-only box that displays the assigned slot after parking
+        slotNum = uiFactory.createTextField();
         slotNum.setEditable(false);
-        slotNum.setFont(slotNum.getFont().deriveFont(Font.BOLD, 14f));
-        slotNum.setBackground(new Color(232, 244, 255));
         slotNum.setHorizontalAlignment(SwingConstants.CENTER);
         slotNum.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
         slotNum.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -211,43 +230,39 @@ public class ParkingManagementSystem {
 
         entryPnl.add(entryLeft, BorderLayout.WEST);
 
-        // Ticket area
+        // Paper-style box where parking tickets and checkout receipts show up
         ticketArea = new JTextArea();
         ticketArea.setEditable(false);
-        ticketArea.setFont(new Font(Font.MONOSPACED, Font.BOLD, 12));
-        ticketArea.setBackground(PAPER);
         ticketArea.setLineWrap(true);
         ticketArea.setWrapStyleWord(true);
-        ticketArea.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
-        ticketArea.setMargin(new Insets(10, 10, 10, 10));
+        ticketArea.setBorder(uiFactory.createEmptyBorder(10, 10, 10, 10));
 
-        ticketScroll = new JScrollPane(ticketArea);
-        ticketScroll.setBorder(BorderFactory.createLineBorder(new Color(215, 219, 225), 1));
+        ticketScroll = uiFactory.createScrollPane(ticketArea);
         ticketScroll.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
         ticketScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         ticketScroll.getViewport().setBackground(PAPER);
 
         entryPnl.add(ticketScroll, BorderLayout.CENTER);
 
-        // Slot Map Panel
+        // 4x4 grid panel for the 16 parking slots
         slotPnl = uiFactory.createPanel();
         new GridLayoutStrategy(4, 4, 6, 6).layoutContainer(slotPnl);
         slotPnl.setBorder(uiFactory.createEmptyBorder(8, 8, 8, 8));
-        slotPnl.setBackground(Color.WHITE);
 
-        // Main layout: header at top, nav below, then card panel for entry/slot
-        JPanel topPnl = new JPanel(new BorderLayout());
+        // Put the header and navigation bar together at the top
+        JPanel topPnl = uiFactory.createPanel();
+        new BorderLayoutStrategy().layoutContainer(topPnl);
         topPnl.add(headerPnl, BorderLayout.NORTH);
         topPnl.add(navPnl, BorderLayout.SOUTH);
 
-        JPanel centerPnl = new JPanel();
+        // CardLayout flips between the Entry page and the Slot Map page
+        centerPnl = uiFactory.createPanel();
         cardLayout = new CardLayout();
         centerPnl.setLayout(cardLayout);
         centerPnl.add(entryPnl, "entry");
         centerPnl.add(slotPnl, "slot");
-        this.centerPnl = centerPnl;
 
-        // Hidden Time Controls bar (toggled with P or Ctrl+P for fee testing)
+        // Bottom time-control bar (starts hidden; only admins can toggle it with P or Ctrl+P)
         timeControlPnl = uiFactory.createPanel();
         timeControlPnl.setLayout(new BorderLayout(8, 0));
 
@@ -271,32 +286,88 @@ public class ParkingManagementSystem {
         mainPnl.add(topPnl, BorderLayout.NORTH);
         mainPnl.add(centerPnl, BorderLayout.CENTER);
         mainPnl.add(timeControlPnl, BorderLayout.SOUTH);
+
+        // Outer CardLayout switches between the Login page and the main parking screen
+        rootCardLayout = new CardLayout();
+        rootPnl = uiFactory.createPanel();
+        rootPnl.setLayout(rootCardLayout);
+        loginPanel = new LoginPanel(authService, this::onLoginSuccess);
+        rootPnl.add(loginPanel, "login");
+        rootPnl.add(mainPnl, "app");
     }
 
-    private JPanel centerPnl;
-    private CardLayout cardLayout;
-
+    // Connects button clicks and pressing Enter in the plate field
     private void addListeners() {
         entryBtn.addActionListener(e -> showPage(true));
         slotBtn.addActionListener(e -> showPage(false));
         exitBtn.addActionListener(e -> exitVehicle());
+        logoutBtn.addActionListener(e -> logout());
         parkBtn.addActionListener(e -> parkVehicle());
         platenumTF.addActionListener(e -> parkVehicle());
     }
 
-    // ===================================================================
-    // Navigation
-    // ===================================================================
-    /** true = Entry page (form + ticket), false = Slot Map page. */
+    // Login and logout handling
+
+    // Switches back to the login screen and hides admin time controls
+    private void showLoginScreen() {
+        timeControlPnl.setVisible(false);
+        rootCardLayout.show(rootPnl, "login");
+        loginPanel.resetAndFocus();
+        rootPnl.revalidate();
+        rootPnl.repaint();
+    }
+
+    // Called after a successful login: updates the user badge and opens the main screen
+    private void onLoginSuccess(UserSession session) {
+        updateUserRoleBadge(session);
+        timeControlPnl.setVisible(false);
+        updateTimeOffsetLabel();
+        showPage(true);
+        rootCardLayout.show(rootPnl, "app");
+        rootPnl.revalidate();
+        rootPnl.repaint();
+        // Focus mainPnl so an admin can press P right away without typing into the plate box
+        SwingUtilities.invokeLater(mainPnl::requestFocusInWindow);
+    }
+
+    // Logs out the current user without clearing any parked vehicles
+    private void logout() {
+        timeControlPnl.setVisible(false);
+        authService.logout();
+        userRoleLbl.setText("");
+        userRoleLbl.setToolTipText(null);
+        showLoginScreen();
+    }
+
+    // Updates the small user/role pill in the top bar (shortens long usernames with "...")
+    private void updateUserRoleBadge(UserSession session) {
+        String username = session.getUsername();
+        String displayName = username.length() > 12 ? username.substring(0, 11) + "..." : username;
+        userRoleLbl.setText(displayName + " (" + session.getRoleLabel() + ")");
+        userRoleLbl.setToolTipText("Signed in as " + username + " (" + session.getRoleLabel() + ")");
+        if (session.isAdmin()) {
+            userRoleLbl.setBackground(ADMIN_BADGE_BG);
+            userRoleLbl.setForeground(BLUE);
+            userRoleLbl.setBorder(BorderFactory.createCompoundBorder(
+                    uiFactory.createLineBorder(ADMIN_BADGE_BORDER),
+                    uiFactory.createEmptyBorder(5, 9, 5, 9)));
+        } else {
+            userRoleLbl.setBackground(USER_BADGE_BG);
+            userRoleLbl.setForeground(NAVY);
+            userRoleLbl.setBorder(BorderFactory.createCompoundBorder(
+                    uiFactory.createLineBorder(USER_BADGE_BORDER),
+                    uiFactory.createEmptyBorder(5, 9, 5, 9)));
+        }
+    }
+
+    // Switches between the Entry page (true) and the Slot Map page (false)
     private void showPage(boolean entryPage) {
         cardLayout.show(centerPnl, entryPage ? "entry" : "slot");
         colorNavButton(entryBtn, entryPage);
         colorNavButton(slotBtn, !entryPage);
     }
 
-    // ===================================================================
-    // Park a vehicle
-    // ===================================================================
+    // Validates the form, parks the vehicle, prints its ticket, and refreshes the UI
     private void parkVehicle() {
         try {
             if (!twoWheelerCb.isSelected() && !fourWheelerCb.isSelected()) {
@@ -314,16 +385,13 @@ public class ParkingManagementSystem {
             platenumTF.setText("");
             vehicleTypeGroup.clearSelection();
             platenumTF.requestFocusInWindow();
-            refreshSlotMap();
-            notifyLotObservers();  // Observer pattern
+            notifyLotObservers();
         } catch (ParkingException ex) {
             showError(ex);
         }
     }
 
-    // ===================================================================
-    // Exit a vehicle
-    // ===================================================================
+    // Lets the user pick a parked plate from a popup list and confirm checkout
     private void exitVehicle() {
         String[] plates = lot.getParkedPlates();
         if (plates.length == 0) {
@@ -346,6 +414,7 @@ public class ParkingManagementSystem {
         }
     }
 
+    // Checks out the vehicle, prints the receipt, and updates the slot map
     private void finishCheckOut(String plate) {
         try {
             ParkingRecord record = lot.checkOut(plate);
@@ -353,17 +422,14 @@ public class ParkingManagementSystem {
             int ticketWidth = calculateTicketWidth();
             ticketArea.setText(Tickets.receiptFor(record, ticketWidth).render());
             slotNum.setText("");
-            refreshSlotMap();
             showPage(true);
-            notifyLotObservers();  // Observer pattern
+            notifyLotObservers();
         } catch (ParkingException ex) {
             showError(ex);
         }
     }
 
-    // ===================================================================
-    // Slot map
-    // ===================================================================
+    // Shows a popup with details for the clicked slot and offers to check out if occupied
     private void showSlotInfo(int index) {
         String plate = lot.getSlotPlate(index);
         String slotName = lot.getSlotName(index);
@@ -377,7 +443,7 @@ public class ParkingManagementSystem {
         ParkingRecord record = lot.getRecord(plate);
         String info = "Plate:  " + plate
                 + "\nType:   " + record.getVehicle().getType()
-                + "\nTime in:  " + new SimpleDateFormat("hh:mm a").format(record.getTimeIn())
+                + "\nTime in:  " + slotTimeFormat.format(record.getTimeIn())
                 + "\n\nCheck out this vehicle now?";
         Icon picture = new VehicleIcon(record.getVehicle().getType(), NAVY, PAGE, 70);
         int answer = JOptionPane.showConfirmDialog(mainPnl, info, "Slot " + slotName,
@@ -387,104 +453,98 @@ public class ParkingManagementSystem {
         }
     }
 
-    /** Repaints every slot using Composite pattern (SlotGrid). */
+    // Updates every slot button to green (free) or red with icon + plate (taken)
     private void refreshSlotMap() {
-        if (slotGrid == null) return;
         for (int i = 0; i < slotGrid.size(); i++) {
             SlotComponent slot = slotGrid.get(i);
             String plate = lot.getSlotPlate(i);
             String name = lot.getSlotName(i);
 
             if (plate == null) {
-                slot.setFree();
-                slot.getButton().setBackground(GREEN);
-                slot.getButton().setIcon(null);
-                slot.getButton().setText(name);
+                slot.setFree(name);
             } else {
                 String type = lot.getRecord(plate).getVehicle().getType();
-                slot.setOccupied(plate, type);
-                slot.getButton().setBackground(RED);
-                slot.getButton().setIcon(new VehicleIcon(type, Color.WHITE, RED, 48));
-                slot.getButton().setText("<html><center>" + name + "<br><small>" + plate + "</small></center></html>");
+                slot.setOccupied(name, plate, type);
             }
         }
     }
 
+    // Displays a ParkingException as a warning or error popup
     private void showError(ParkingException ex) {
         int type = ex.isSerious() ? JOptionPane.ERROR_MESSAGE : JOptionPane.WARNING_MESSAGE;
         JOptionPane.showMessageDialog(mainPnl, ex.getMessage(), ex.getTitle(), type);
     }
 
-    // ===================================================================
-    // Colors and clock
-    // ===================================================================
+    // Applies background colors, fonts, and borders across the main screen
     private void applyColors() {
         mainPnl.setBackground(PAGE);
         paintPanels(mainPnl);
 
-        // header
+        // Header bar
         headerPnl.setBackground(NAVY);
         headerPnl.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(0, 0, 3, 0, BLUE),
                 uiFactory.createEmptyBorder(10, 16, 10, 16)));
 
-        // navigation bar
+        // Navigation bar
         navPnl.setBackground(Color.WHITE);
         colorButton(exitBtn, RED);
+        colorButton(logoutBtn, GRAY);
+        logoutBtn.setForeground(NAVY);
+        logoutBtn.setBorder(uiFactory.createEmptyBorder(9, 14, 9, 14));
 
-        // entry form
+        // Entry form
         entryLeft.setBackground(Color.WHITE);
         entryTitleLbl.setFont(entryTitleLbl.getFont().deriveFont(Font.BOLD, 15f));
         entryTitleLbl.setForeground(NAVY);
         platenumTF.setFont(platenumTF.getFont().deriveFont(Font.BOLD, 14f));
         slotNum.setFont(slotNum.getFont().deriveFont(Font.BOLD, 14f));
         slotNum.setBackground(new Color(232, 244, 255));
-        slotNum.setHorizontalAlignment(SwingConstants.CENTER);
         colorButton(parkBtn, BLUE);
 
-        // ticket
+        // Ticket display
         ticketArea.setFont(new Font(Font.MONOSPACED, Font.BOLD, 12));
         ticketArea.setBackground(PAPER);
         ticketScroll.setBorder(BorderFactory.createTitledBorder(
-                BorderFactory.createLineBorder(new Color(215, 219, 225)), "Parking Ticket"));
+                uiFactory.createLineBorder(new Color(215, 219, 225)), "Parking Ticket"));
 
-        // slot map
+        // Slot map
         slotPnl.setBackground(Color.WHITE);
 
-        // hidden time controls bar
+        // Admin time-control bar
         timeControlPnl.setBackground(NAVY);
         timeControlPnl.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(2, 0, 0, 0, BLUE),
                 uiFactory.createEmptyBorder(6, 12, 6, 12)));
     }
 
+    // Styles a button with flat color, bold text, and padding
     private void colorButton(JButton button, Color color) {
         button.setOpaque(true);
         button.setFocusPainted(false);
         button.setBackground(color);
         button.setForeground(Color.WHITE);
         button.setFont(button.getFont().deriveFont(Font.BOLD, 13f));
-        button.setBorder(BorderFactory.createEmptyBorder(9, 18, 9, 18));
+        button.setBorder(uiFactory.createEmptyBorder(9, 18, 9, 18));
     }
 
-    /** Selected navigation button is blue, the other is gray. */
+    // Highlights the active nav tab in blue and keeps the other one gray
     private void colorNavButton(JButton button, boolean selected) {
         colorButton(button, selected ? BLUE : GRAY);
         button.setForeground(selected ? Color.WHITE : NAVY);
     }
 
+    // Sets the default light page background on all nested panels
     private void paintPanels(Container parent) {
         for (Component child : parent.getComponents()) {
-            if (child instanceof JPanel) {
-                child.setBackground(PAGE);
-                paintPanels((Container) child);
+            if (child instanceof JPanel panel) {
+                panel.setBackground(PAGE);
+                paintPanels(panel);
             }
         }
     }
 
-    private final SimpleDateFormat dateFormat = new SimpleDateFormat("EEE, MMM d, yyyy");
-    private final SimpleDateFormat clockFormat = new SimpleDateFormat("hh:mm:ss a");
-
+    // Starts a 1-second timer to keep the header clock ticking
     private void startClock() {
         updateClock();
         Timer timer = new Timer(1000, e -> updateClock());
@@ -497,6 +557,7 @@ public class ParkingManagementSystem {
         clockLbl.setText(clockFormat.format(now));
     }
 
+    // Helper to build the small +1m, +15m, +1h, +3h, +1d, and Reset buttons
     private JButton createTimeButton(String label, Color bg, Runnable action) {
         JButton btn = uiFactory.createButton(label);
         btn.setBackground(bg);
@@ -507,22 +568,33 @@ public class ParkingManagementSystem {
         return btn;
     }
 
+    // Sets up P, Shift+P, and Ctrl+P shortcuts so only admins can toggle time controls
     private void setupTimeControlShortcut() {
         InputMap inputMap = mainPnl.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
         ActionMap actionMap = mainPnl.getActionMap();
 
+        // Ctrl+P works anywhere on the main screen for admins
         Action toggleAlways = new AbstractAction() {
+            @Override
+            public boolean isEnabled() {
+                return authService.isAdmin() && mainPnl.isShowing();
+            }
+
             @Override
             public void actionPerformed(ActionEvent e) {
                 toggleTimeControls();
             }
         };
 
+        // Plain P and Shift+P only trigger when not typing inside a text box
         Action toggleWhenNotTyping = new AbstractAction() {
             @Override
             public boolean isEnabled() {
+                if (!authService.isAdmin() || !mainPnl.isShowing()) {
+                    return false;
+                }
                 Component focusOwner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
-                return !(focusOwner instanceof JTextComponent && ((JTextComponent) focusOwner).isEditable());
+                return !(focusOwner instanceof JTextComponent textComponent && textComponent.isEditable());
             }
 
             @Override
@@ -539,24 +611,38 @@ public class ParkingManagementSystem {
         actionMap.put("toggleTimeControlsCtrl", toggleAlways);
     }
 
+    // Shows or hides the bottom time bar (blocked if the user is not an admin)
     private void toggleTimeControls() {
+        if (!authService.isAdmin()) {
+            timeControlPnl.setVisible(false);
+            return;
+        }
         timeControlPnl.setVisible(!timeControlPnl.isVisible());
         mainPnl.revalidate();
         mainPnl.repaint();
     }
 
+    // Shifts the test clock forward or backward (admin only)
     private void adjustSimulatedTime(long minutes) {
+        if (!authService.isAdmin()) {
+            return;
+        }
         lot.advanceTimeMinutes(minutes);
         updateClock();
         updateTimeOffsetLabel();
     }
 
+    // Resets the test clock back to real time (admin only)
     private void resetSimulatedTime() {
+        if (!authService.isAdmin()) {
+            return;
+        }
         lot.resetTime();
         updateClock();
         updateTimeOffsetLabel();
     }
 
+    // Updates the "Time Sim" label to show either Live or the current offset (e.g. +1h 15m)
     private void updateTimeOffsetLabel() {
         long offset = lot.getTimeOffsetMinutes();
         if (offset == 0) {
@@ -577,20 +663,17 @@ public class ParkingManagementSystem {
         timeOffsetLbl.setForeground(Color.WHITE);
     }
 
-    /** Estimate character columns from ticketArea width (monospaced font). */
+    // Figures out how many characters fit across the ticket box so borders line up neatly
     private int calculateTicketWidth() {
-        if (ticketArea == null) return 40;
         FontMetrics fm = ticketArea.getFontMetrics(ticketArea.getFont());
-        if (fm == null) return 40;
         int charW = fm.charWidth('0');
         if (charW <= 0) return 40;
         int avail = ticketArea.getWidth() - ticketArea.getInsets().left - ticketArea.getInsets().right;
         return Math.max(20, avail / charW);
     }
 
-    // ===================================================================
-    // PATTERN: Observer - Lot changes notify UI
-    // ===================================================================
+    // Observer pattern: tells the slot map and ticket box to refresh after lot changes
+
     private void registerLotObservers() {
         lotObservers.add(this::refreshSlotMap);
         lotObservers.add(this::repaintTicketArea);
@@ -603,20 +686,16 @@ public class ParkingManagementSystem {
     }
 
     private void repaintTicketArea() {
-        if (ticketArea != null) {
-            ticketArea.revalidate();
-            ticketArea.repaint();
-        }
+        ticketArea.revalidate();
+        ticketArea.repaint();
     }
 
     @FunctionalInterface
-    interface LotObserver {
+    public interface LotObserver {
         void onLotChanged();
     }
 
-    // ===================================================================
-    // PATTERN: Composite + Builder - Slot Grid
-    // ===================================================================
+    // Composite + Builder patterns: builds all 16 slot buttons and puts them in slotGrid
     private void setupSlotGrid() {
         slotPnl.removeAll();
         SlotButtonBuilder builder = new SlotButtonBuilder(uiFactory)
@@ -627,7 +706,6 @@ public class ParkingManagementSystem {
 
         int slotCount = lot.getSlotCount();
         slotGrid = new SlotGrid();
-        slotButtons = new JButton[slotCount];
 
         for (int i = 0; i < slotCount; i++) {
             final int index = i;
@@ -636,7 +714,6 @@ public class ParkingManagementSystem {
                     .setActionListener(e -> showSlotInfo(index))
                     .build();
             slotGrid.add(slot);
-            slotButtons[i] = slot.getButton();
             slotPnl.add(slot.getButton());
         }
         refreshSlotMap();
@@ -644,10 +721,8 @@ public class ParkingManagementSystem {
         slotPnl.repaint();
     }
 
-    // ===================================================================
-    // PATTERN: Abstract Factory - UI Component Factory
-    // ===================================================================
-    interface UIComponentFactory {
+    // Abstract Factory pattern: creates the Swing components and borders used in the UI
+    public interface UIComponentFactory {
         JButton createButton(String text);
         JLabel createLabel(String text);
         JTextField createTextField();
@@ -659,27 +734,29 @@ public class ParkingManagementSystem {
         Border createEmptyBorder(int top, int left, int bottom, int right);
     }
 
-    class DefaultUIComponentFactory implements UIComponentFactory {
+    public static class DefaultUIComponentFactory implements UIComponentFactory {
+        @Override
         public JButton createButton(String text) {
             JButton btn = new JButton(text);
             btn.setOpaque(true);
             btn.setFocusPainted(false);
             return btn;
         }
-        public JLabel createLabel(String text) { return new JLabel(text); }
-        public JTextField createTextField() { return new JTextField(); }
-        public JCheckBox createCheckBox(String text) { return new JCheckBox(text); }
-        public JPanel createPanel() { return new JPanel(); }
-        public JScrollPane createScrollPane(JComponent view) { return new JScrollPane(view); }
-        public Font createDefaultFont() { return new Font(Font.SANS_SERIF, Font.PLAIN, 12); }
-        public Border createLineBorder(Color color) { return BorderFactory.createLineBorder(color); }
-        public Border createEmptyBorder(int top, int left, int bottom, int right) { return BorderFactory.createEmptyBorder(top, left, bottom, right); }
+
+        @Override public JLabel createLabel(String text) { return new JLabel(text); }
+        @Override public JTextField createTextField() { return new JTextField(); }
+        @Override public JCheckBox createCheckBox(String text) { return new JCheckBox(text); }
+        @Override public JPanel createPanel() { return new JPanel(); }
+        @Override public JScrollPane createScrollPane(JComponent view) { return new JScrollPane(view); }
+        @Override public Font createDefaultFont() { return new Font(Font.SANS_SERIF, Font.PLAIN, 12); }
+        @Override public Border createLineBorder(Color color) { return BorderFactory.createLineBorder(color); }
+        @Override public Border createEmptyBorder(int top, int left, int bottom, int right) {
+            return BorderFactory.createEmptyBorder(top, left, bottom, right);
+        }
     }
 
-    // ===================================================================
-    // PATTERN: Builder - SlotButtonBuilder
-    // ===================================================================
-    static class SlotButtonBuilder {
+    // Builder pattern: configures one slot button step by step
+    public static class SlotButtonBuilder {
         private final UIComponentFactory factory;
         private String name = "";
         private Font font;
@@ -688,16 +765,21 @@ public class ParkingManagementSystem {
         private int horizontalTextPos = SwingConstants.CENTER;
         private Consumer<ActionEvent> actionListener;
 
-        SlotButtonBuilder(UIComponentFactory factory) { this.factory = factory; }
+        public SlotButtonBuilder(UIComponentFactory factory) {
+            this.factory = factory;
+        }
 
-        SlotButtonBuilder setName(String name) { this.name = name; return this; }
-        SlotButtonBuilder setFont(Font font) { this.font = font; return this; }
-        SlotButtonBuilder setForeground(Color c) { this.foreground = c; return this; }
-        SlotButtonBuilder setVerticalTextPosition(int pos) { this.verticalTextPos = pos; return this; }
-        SlotButtonBuilder setHorizontalTextPosition(int pos) { this.horizontalTextPos = pos; return this; }
-        SlotButtonBuilder setActionListener(Consumer<ActionEvent> listener) { this.actionListener = listener; return this; }
+        public SlotButtonBuilder setName(String name) { this.name = name; return this; }
+        public SlotButtonBuilder setFont(Font font) { this.font = font; return this; }
+        public SlotButtonBuilder setForeground(Color c) { this.foreground = c; return this; }
+        public SlotButtonBuilder setVerticalTextPosition(int pos) { this.verticalTextPos = pos; return this; }
+        public SlotButtonBuilder setHorizontalTextPosition(int pos) { this.horizontalTextPos = pos; return this; }
+        public SlotButtonBuilder setActionListener(Consumer<ActionEvent> listener) {
+            this.actionListener = listener;
+            return this;
+        }
 
-        SlotComponent build() {
+        public SlotComponent build() {
             JButton btn = factory.createButton(name);
             if (font != null) btn.setFont(font);
             if (foreground != null) btn.setForeground(foreground);
@@ -708,71 +790,90 @@ public class ParkingManagementSystem {
         }
     }
 
-    // ===================================================================
-    // PATTERN: Composite - SlotComponent & SlotGrid
-    // ===================================================================
-    static class SlotComponent {
+    // Composite pattern: one slot button (leaf) and the list of all slots (SlotGrid)
+    public static class SlotComponent {
         private final JButton button;
-        private String plate = null;
-        private String vehicleType = null;
 
-        SlotComponent(JButton button) { this.button = button; }
-        JButton getButton() { return button; }
-        void setOccupied(String plate, String type) {
-            this.plate = plate;
-            this.vehicleType = type;
+        public SlotComponent(JButton button) {
+            this.button = button;
         }
-        void setFree() { this.plate = null; this.vehicleType = null; }
-        boolean isOccupied() { return plate != null; }
-        String getPlate() { return plate; }
-        String getVehicleType() { return vehicleType; }
+
+        public JButton getButton() {
+            return button;
+        }
+
+        // Marks this slot button green and empty
+        public void setFree(String slotName) {
+            button.setBackground(GREEN);
+            button.setIcon(null);
+            button.setText(slotName);
+        }
+
+        // Marks this slot button red with the vehicle picture and plate number
+        public void setOccupied(String slotName, String plate, String type) {
+            button.setBackground(RED);
+            button.setIcon(new VehicleIcon(type, Color.WHITE, RED, 48));
+            button.setText("<html><center>" + slotName + "<br><small>" + plate + "</small></center></html>");
+        }
     }
 
-    static class SlotGrid {
+    public static class SlotGrid {
         private final List<SlotComponent> slots = new ArrayList<>();
-        void add(SlotComponent slot) { slots.add(slot); }
-        SlotComponent get(int index) { return slots.get(index); }
-        int size() { return slots.size(); }
-        List<SlotComponent> getAll() { return new ArrayList<>(slots); }
-        void clear() { slots.forEach(SlotComponent::setFree); }
+
+        public void add(SlotComponent slot) { slots.add(slot); }
+        public SlotComponent get(int index) { return slots.get(index); }
+        public int size() { return slots.size(); }
     }
 
-    // ===================================================================
-    // PATTERN: Strategy - LayoutStrategy
-    // ===================================================================
-    interface LayoutStrategy {
+    // Strategy pattern: lets us apply different layouts (Border, Grid, Flow) to containers
+    public interface LayoutStrategy {
         void layoutContainer(Container parent);
-        String getName();
     }
 
-    static class BorderLayoutStrategy implements LayoutStrategy {
-        public void layoutContainer(Container parent) { parent.setLayout(new BorderLayout()); }
-        public String getName() { return "BorderLayout"; }
-    }
-
-    static class GridLayoutStrategy implements LayoutStrategy {
-        private final int rows, cols, hgap, vgap;
-        GridLayoutStrategy(int rows, int cols, int hgap, int vgap) { this.rows = rows; this.cols = cols; this.hgap = hgap; this.vgap = vgap; }
-        public void layoutContainer(Container parent) { parent.setLayout(new GridLayout(rows, cols, hgap, vgap)); }
-        public String getName() { return "GridLayout(" + rows + "x" + cols + ")"; }
-    }
-
-    static class FlowLayoutStrategy implements LayoutStrategy {
-        private final int align, hgap, vgap;
-        FlowLayoutStrategy(int align, int hgap, int vgap) { this.align = align; this.hgap = hgap; this.vgap = vgap; }
-        public void layoutContainer(Container parent) { parent.setLayout(new FlowLayout(align, hgap, vgap)); }
-        public String getName() { return "FlowLayout"; }
-    }
-
-    void setLayoutStrategy(LayoutStrategy strategy) {
-        this.currentLayout = strategy;
-        if (mainPnl != null) {
-            strategy.layoutContainer(mainPnl);
-            mainPnl.revalidate();
+    public static class BorderLayoutStrategy implements LayoutStrategy {
+        @Override
+        public void layoutContainer(Container parent) {
+            parent.setLayout(new BorderLayout());
         }
     }
 
-    // ===================================================================
+    public static class GridLayoutStrategy implements LayoutStrategy {
+        private final int rows;
+        private final int cols;
+        private final int hgap;
+        private final int vgap;
+
+        public GridLayoutStrategy(int rows, int cols, int hgap, int vgap) {
+            this.rows = rows;
+            this.cols = cols;
+            this.hgap = hgap;
+            this.vgap = vgap;
+        }
+
+        @Override
+        public void layoutContainer(Container parent) {
+            parent.setLayout(new GridLayout(rows, cols, hgap, vgap));
+        }
+    }
+
+    public static class FlowLayoutStrategy implements LayoutStrategy {
+        private final int align;
+        private final int hgap;
+        private final int vgap;
+
+        public FlowLayoutStrategy(int align, int hgap, int vgap) {
+            this.align = align;
+            this.hgap = hgap;
+            this.vgap = vgap;
+        }
+
+        @Override
+        public void layoutContainer(Container parent) {
+            parent.setLayout(new FlowLayout(align, hgap, vgap));
+        }
+    }
+
+    // Starts the app on the Swing UI thread
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
             try {
@@ -781,14 +882,16 @@ public class ParkingManagementSystem {
                 JOptionPane.showMessageDialog(null, "Could not load the look and feel: " + e.getMessage(),
                         "Warning", JOptionPane.WARNING_MESSAGE);
             }
+            ParkingManagementSystem app = new ParkingManagementSystem();
             JFrame frame = new JFrame("CRA2 Parking Lot");
-            frame.setContentPane(new ParkingManagementSystem().mainPnl);
+            frame.setContentPane(app.rootPnl);
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             frame.setSize(600, 620);
             frame.setMinimumSize(new Dimension(540, 540));
-            frame.setResizable(false);  // Disable resizing
+            frame.setResizable(false); // keep a fixed window size
             frame.setLocationRelativeTo(null);
             frame.setVisible(true);
+            app.loginPanel.resetAndFocus();
         });
     }
 }

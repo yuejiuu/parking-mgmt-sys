@@ -4,19 +4,24 @@ classDiagram
     class ParkingManagementSystem {
         <<GUI>>
         -ParkingFacade lot
+        -AuthService authService
+        -LoginPanel loginPanel
         -VehicleCreator carCreator
         -VehicleCreator motorcycleCreator
         -UIComponentFactory uiFactory
         -SlotGrid slotGrid
         -List~LotObserver~ lotObservers
-        -LayoutStrategy currentLayout
-        -JButton[] slotButtons
         -initComponents()
         -setupSlotGrid()
+        -showLoginScreen()
+        -onLoginSuccess(session)
+        -logout()
+        -updateUserRoleBadge(session)
         -setupTimeControlShortcut()
         -toggleTimeControls()
         -adjustSimulatedTime(minutes)
         -resetSimulatedTime()
+        -updateTimeOffsetLabel()
         -parkVehicle()
         -exitVehicle()
         -finishCheckOut(plate)
@@ -26,7 +31,34 @@ classDiagram
         -calculateTicketWidth() int
         -notifyLotObservers()
         -showError(ex)
-        ~setLayoutStrategy(strategy)
+        +main(args)$
+    }
+
+    %% ===== AUTH & LOGIN =====
+    class LoginPanel {
+        <<GUI>>
+        -AuthService authService
+        -Consumer~UserSession~ onLoginSuccess
+        -JTextField usernameTF
+        -JPasswordField passwordPF
+        -JCheckBox showPasswordCb
+        -JLabel errorLbl
+        -attemptLogin()
+        +resetAndFocus()
+    }
+    class AuthService {
+        -UserSession currentSession
+        +isValidUsername(username)$ boolean
+        +login(username, password) UserSession
+        +logout()
+        +isAdmin() boolean
+    }
+    class UserSession {
+        -String username
+        -boolean admin
+        +getUsername() String
+        +isAdmin() boolean
+        +getRoleLabel() String
     }
 
     %% ===== GUI PATTERNS =====
@@ -51,6 +83,8 @@ classDiagram
         +setName(name) SlotButtonBuilder
         +setFont(font) SlotButtonBuilder
         +setForeground(color) SlotButtonBuilder
+        +setVerticalTextPosition(pos) SlotButtonBuilder
+        +setHorizontalTextPosition(pos) SlotButtonBuilder
         +setActionListener(listener) SlotButtonBuilder
         +build() SlotComponent
     }
@@ -61,16 +95,13 @@ classDiagram
         +add(slot)
         +get(index) SlotComponent
         +size() int
-        +clear()
     }
     class SlotComponent {
         <<Leaf>>
         -JButton button
-        -String plate
-        -String vehicleType
-        +setOccupied(plate, type)
-        +setFree()
-        +isOccupied() boolean
+        +getButton() JButton
+        +setFree(slotName)
+        +setOccupied(slotName, plate, type)
     }
 
     class LotObserver {
@@ -81,7 +112,6 @@ classDiagram
     class LayoutStrategy {
         <<interface, Strategy>>
         +layoutContainer(parent)
-        +getName() String
     }
     class BorderLayoutStrategy
     class GridLayoutStrategy
@@ -111,7 +141,7 @@ classDiagram
         -String[] plates
         +size() int
         +assignFirstFree(plate) int
-        +release(plate) int
+        +release(plate)
         +nameOf(index) String
         +getPlate(index) String
     }
@@ -142,12 +172,9 @@ classDiagram
     class VehicleCreator {
         <<abstract, Creator>>
         +createVehicle(plate)* Vehicle
-        +getTypeName()* String
     }
     class CarCreator
     class MotorcycleCreator
-    class SuvVanCreator
-    class TruckCreator
 
     class Vehicle {
         <<abstract, Product>>
@@ -166,8 +193,6 @@ classDiagram
     }
     class Car
     class Motorcycle
-    class SuvVan
-    class Truck
 
     %% ===== DECORATOR (structural) =====
     class TicketText {
@@ -181,27 +206,42 @@ classDiagram
         <<abstract, Decorator>>
         #TicketText inner
         #ParkingRecord record
+        #SimpleDateFormat time
     }
     class TimeInDecorator
     class TimeOutDecorator
     class FeeDecorator
     class BorderDecorator {
+        -String title
+        -String footer
         -int width
-        ~setWidth(width)
     }
     class Tickets {
-        +ticketFor(record, width) TicketText
-        +receiptFor(record, width) TicketText
+        ~ticketFor(record, width)$ TicketText
+        ~receiptFor(record, width)$ TicketText
     }
 
     class VehicleIcon {
         <<Icon>>
         -String type
+        +getIconWidth() int
+        +getIconHeight() int
         +paintIcon(c, g, x, y)
+        -drawCar(g2)
+        -drawMotorcycle(g2)
     }
 
     %% ===== Relationships =====
-    ParkingManagementSystem --> VehicleIcon : slot map picture
+    ParkingManagementSystem *-- LoginPanel : startup login card
+    ParkingManagementSystem --> AuthService : checks admin role
+    ParkingManagementSystem ..> UserSession : displays role badge
+    LoginPanel --> AuthService : authenticates via
+    LoginPanel ..> UserSession : passes on login
+    LoginPanel ..> ParkingException : catches
+    AuthService o-- UserSession : active session
+    AuthService ..> ParkingException : throws
+    ParkingManagementSystem ..> VehicleIcon : slot detail dialog
+    SlotComponent ..> VehicleIcon : occupied slot icon
     VehicleIcon ..> Vehicle : drawn from getType()
     ParkingManagementSystem --> ParkingFacade : uses
     ParkingManagementSystem --> VehicleCreator : uses
@@ -229,14 +269,10 @@ classDiagram
 
     VehicleCreator <|-- CarCreator
     VehicleCreator <|-- MotorcycleCreator
-    VehicleCreator <|-- SuvVanCreator
-    VehicleCreator <|-- TruckCreator
     VehicleCreator ..> Vehicle : creates
 
     Vehicle <|-- Car
     Vehicle <|-- Motorcycle
-    Vehicle <|-- SuvVan
-    Vehicle <|-- Truck
 
     TicketText <|.. BasicTicket
     TicketText <|.. TicketDecorator

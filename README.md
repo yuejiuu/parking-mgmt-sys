@@ -139,8 +139,3 @@ The full class diagram is in `src/class_diagram.mermaid`.
 | `TicketText.java` | Decorator classes for the ticket and receipt |
 | `VehicleIcon.java` | Java2D car and motorcycle icons on the slot map and slot detail dialog |
 | `class_diagram.mermaid` | Mermaid UML class diagram of the entire project |
-
-## Planned features
-- Payment handling (the receipt shows the total, but no payment is recorded yet)
-- Saving data to a file or database (everything is cleared when the program closes)
-- Reports

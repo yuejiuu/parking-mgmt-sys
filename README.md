@@ -12,8 +12,6 @@ Villarta, John Lhendon P.
 
 A parking lot management system built with Java Swing and the IntelliJ GUI Designer. Users sign in on a login screen before entering the workspace. Each vehicle is checked, assigned a slot and given a numbered parking ticket on entry. When it leaves, the fee is computed and a receipt is printed. The whole lot can be viewed on a color-coded slot map.
 
-> **Status:** login with role-based admin controls, parking, ticketing, check-out with fee and receipt, the slot map, navigation and error handling are working. Payment handling, saving data and reports are still planned.
-
 ## How to run
 
 ### IntelliJ IDEA
